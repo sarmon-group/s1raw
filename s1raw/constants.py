@@ -1,18 +1,32 @@
-"""Constants transcribed from S1-IF-ASD-PL-0007 issue 13 (22.06.2015),
-"Sentinel-1 SAR Space Packet Protocol Data Unit".
-
-Every table here is cited by its source table number so a value can be
-spot-checked against ESA-DOCS/S1-IF-ASD-PL-0007 ... .pdf directly.
-"""
+# ============================================================================
+# Sentinel-1 Level-0 user data decoding -- lookup tables (Group B: engine data)
+# ----------------------------------------------------------------------------
+# Sentinel-1 downlinks raw SAR echoes as CCSDS space packets whose User Data
+# Field carries *compressed* complex I/Q samples.  Depending on the BAQ mode
+# flag in the secondary header, samples are either:
+#   * Bypass / decimation-only (format A/B): raw 10-bit signed-magnitude codes,
+#   * BAQ  (format C):  fixed 3/4/5-bit codes, grouped in 128-sample blocks,
+#   * FDBAQ(format D):  Huffman-coded codes whose bit rate code (BRC 0-4) is
+#     sent once per block.
+# Turning those compressed codes back into sample values needs the normative
+# reconstruction tables of ESA's "Sentinel-1 SAR Space Packet Protocol Data
+# Unit" specification (S1-IF-ASD-PL-0007, issue 13): the simple reconstruction
+# parameters A/B (Table 5.2-1), the normalised reconstruction levels NRL
+# (Table 5.2-2), the sigma factors SF (Table 5.2-3), the per-BRC number of
+# quantisation levels k, and the header code tables used to interpret the
+# secondary header fields.  This module holds exactly those tables -- it is
+# data, not logic; every entry cites its source table so it can be spot-checked
+# against ESA-DOCS/S1-IF-ASD-PL-0007 ... .pdf directly.
+# ============================================================================
 from __future__ import annotations
 
 import numpy as np
 
-# Reference sampling frequency used throughout the secondary header's
-# engineering-value formulas (section 3.2.5), in MHz.
+# Reference sampling frequency used by the secondary header's
+# engineering-value formulas (spec section 3.2.5), in MHz.
 F_REF_MHZ = 37.53472224
 
-# --- Table 3.2-4: ECC Code Interpretation -----------------------------------
+# --- Table 3.2-4: Earth Coverage Configuration (ECC) number -> acquisition mode
 ECC_MODE = {
     0: "contingency", 1: "Stripmap 1", 2: "Stripmap 2", 3: "Stripmap 3",
     4: "Stripmap 4", 5: "Stripmap 5-N", 6: "Stripmap 6", 7: "contingency",
@@ -36,20 +50,20 @@ ECC_MODE = {
     47: "contingency",
 }
 
-# --- Table 3.2-15/3.2-17: Polarisation (POL) --------------------------------
+# --- Tables 3.2-15 / 3.2-17: polarisation (POL) code -> Tx/Rx polarisation
 POLARISATION = {
     0: "Tx H only", 1: "Tx H / Rx H (co-pol)", 2: "Tx H / Rx V (cross-pol)",
     3: "Tx H / Rx V+H", 4: "Tx V only", 5: "Tx V / Rx H (cross-pol)",
     6: "Tx V / Rx V (co-pol)", 7: "Tx V / Rx V+H",
 }
 
-# --- Table 3.2-18 / 3.2.5.14.3: Signal Type (SIGTYP) ------------------------
+# --- Tables 3.2-18 / 3.2.5.14.3: signal type (SIGTYP) code -> packet content
 SIGNAL_TYPE = {
     0: "Echo", 1: "Noise", 8: "Tx Cal", 9: "Rx Cal", 10: "EPDN Cal",
     11: "TA Cal", 12: "APDN Cal", 15: "TxH Cal Iso",
 }
 
-# --- Table 3.2-5.13.2.4 / 3.2.5.14.1: Cal Type / Cal Mode -------------------
+# --- Tables 3.2-5.13.2.4 / 3.2.5.14.1: calibration type and calibration mode
 CAL_TYPE = {
     0: "Tx Cal", 1: "Rx Cal", 2: "EPDN Cal", 3: "TA Cal", 4: "APDN Cal",
     7: "TxH Cal Iso",
@@ -59,25 +73,33 @@ CAL_MODE = {
     2: "Phase coded characterisation (PCC32)", 3: "Phase coded characterisation (RF672)",
 }
 
-# --- Table 3.2-2 / BAQ Mode (BAQMOD) ----------------------------------------
+# --- Table 3.2-2: BAQ mode (BAQMOD) code -> compression scheme name
 BAQ_MODE_NAMES = {
     0: "Bypass", 3: "BAQ 3-bit", 4: "BAQ 4-bit", 5: "BAQ 5-bit",
     12: "FDBAQ Mode 0", 13: "FDBAQ Mode 1", 14: "FDBAQ Mode 2",
 }
 
-# User Data Field format type, keyed by (baq_mode, test_mode); see Table 3.3-2.
+# User Data Field format type keyed by BAQ mode (Table 3.3-2).
 # TSTMOD 0/4/6 => measurement-mode operation; 5/7 => test-mode-only Format A.
 FORMAT_TYPE_BY_BAQ_MODE = {0: "B", 3: "C", 4: "C", 5: "C", 12: "D", 13: "D", 14: "D"}
 
 
 def determine_format_type(baq_mode: int, test_mode: int) -> str:
-    """User Data Field format type ('A', 'B', 'C' or 'D'), per Table 3.3-2."""
+    """Resolve the User Data Field format type for a packet.
+
+    Inputs:
+        baq_mode: BAQMOD field of the secondary header (0, 3, 4, 5, 12-14).
+        test_mode: TSTMOD field of the secondary header; 5/7 with BAQ bypass
+            select the test-only Format A.
+    Output:
+        Format type letter "A", "B", "C" or "D" per Table 3.3-2.
+    """
     if baq_mode == 0 and test_mode in (5, 7):
         return "A"
     return FORMAT_TYPE_BY_BAQ_MODE[baq_mode]
 
 
-# --- Table 3.2-5 (3.2.5.4): Range Decimation filter bank --------------------
+# --- Table 3.2-5 (3.2.5.4): range decimation filter bank ---------------------
 # RGDEC code -> (decimation ratio L, decimation ratio M, filter length N_F, swath)
 RANGE_DECIMATION = {
     0: (3, 4, 28, "Full Bandwidth"),
@@ -93,7 +115,7 @@ RANGE_DECIMATION = {
     11: (4, 11, 44, "IW2, WV2"),
 }
 
-# --- Table 5.2-1: Simple Reconstruction Parameter Values A, B --------------
+# --- Table 5.2-1: simple reconstruction parameter values A and B -----------------
 # Row index = THIDX (0..16). Columns: A3, A4, A5 (BAQ) and B0..B4 (FDBAQ/BRC).
 _SIMPLE_RECON_COLUMNS = ("A3", "A4", "A5", "B0", "B1", "B2", "B3", "B4")
 _nan = np.nan
@@ -120,12 +142,12 @@ _SIMPLE_RECON_ROWS = [
 SIMPLE_RECON_TABLE = np.array(_SIMPLE_RECON_ROWS, dtype=np.float64)
 SIMPLE_RECON_COLUMN_INDEX = {name: i for i, name in enumerate(_SIMPLE_RECON_COLUMNS)}
 
-# --- Table 5.2-2: Normalised Reconstruction Levels (NRL) --------------------
-# Row index = Magnitude Code (0..15). Columns: BAQ3, BAQ4, BAQ5, BRC0..BRC4.
+# --- Table 5.2-2: normalised reconstruction levels (NRL) ------------------------
+# Row index = magnitude code (0..15). Columns: BAQ3, BAQ4, BAQ5, BRC0..BRC4.
 #
 # NOTE: the worked "Example" boxes in spec sections 4.3/4.4 use NRL values
 # that do not match this table (e.g. MCode=5/BRC2 example uses NRL=2.5084,
-# this table has 2.5369 for that cell) while their Sigma Factor and final
+# this table has 2.5369 for that cell) while their sigma factor and final
 # arithmetic ARE internally self-consistent with the *stale* NRL value.
 # This table (5.2-2) is the one actually cited by the decoding algorithm
 # text ("the values NRL ... are to be addressed in the corresponding
@@ -154,7 +176,7 @@ _NRL_ROWS = [
 NRL_TABLE = np.array(_NRL_ROWS, dtype=np.float64)
 NRL_COLUMN_INDEX = {name: i for i, name in enumerate(_NRL_COLUMNS)}
 
-# --- Table 5.2-3: Sigma Factors (SF), indexed by THIDX (0..255) ------------
+# --- Table 5.2-3: sigma factors (SF), indexed by THIDX (0..255) ----------------
 # NOTE: THIDX 153 and 154 are both printed as 130.66 in the source PDF
 # (page 80) -- transcribed verbatim; flagged here in case this turns out to
 # be a typesetting artifact rather than genuine data.
@@ -188,7 +210,7 @@ SF_TABLE = np.array([
 ], dtype=np.float64)
 assert SF_TABLE.shape == (256,)
 
-# --- BAQ / FDBAQ Huffman bit-rate-code -> number of quantisation levels k --
+# --- BAQ / FDBAQ Huffman bit-rate-code -> number of quantisation levels k ----
 # (Fig. 4-7 .. Fig. 4-11); magnitude codes range 0..k-1.
 K_BY_BRC = {0: 4, 1: 5, 2: 7, 3: 10, 4: 16}
 
