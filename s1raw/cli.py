@@ -30,7 +30,9 @@ def _cmd_export_metadata(args: argparse.Namespace) -> None:
 
 def _cmd_export_iq(args: argparse.Namespace) -> None:
     product = S1RawProduct(args.safe_dir)
-    matrix, meta = product.decode_echo_matrix(args.polarisation, signal_type=args.signal_type)
+    matrix, meta = product.decode_echo_matrix(
+        args.polarisation, signal_type=args.signal_type, max_workers=args.max_workers
+    )
     np.save(args.output, matrix) # Export the IQ data to npy
     print(f"wrote {matrix.shape[0]}x{matrix.shape[1]} complex64 matrix to {args.output}")
 
@@ -54,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     p_iq.add_argument("polarisation")
     p_iq.add_argument("-o", "--output", required=True)
     p_iq.add_argument("--signal-type", type=int, default=0)
+    p_iq.add_argument("--max-workers", type=int, default=None, help="decode processes to use (default: one per CPU core)")
     p_iq.set_defaults(func=_cmd_export_iq)
 
     args = parser.parse_args(argv)

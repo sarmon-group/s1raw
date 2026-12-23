@@ -123,10 +123,20 @@ def iter_packet_headers(path: str | Path) -> Iterator[PacketHeaders]:
             yield PacketHeaders(index, offset, primary, secondary, user_data_length)
             index += 1
 
+def read_packet_from(fh: BinaryIO, offset: int) -> RawPacket:  
+    # making the logic outside of read_packet_at so that it can be used by more functions
+    fh.seek(offset)
+    primary = PrimaryHeader.parse(_read_exact(fh, PRIMARY_HEADER_LENGTH))
+    secondary = SecondaryHeader.parse(_read_exact(fh, SECONDARY_HEADER_LENGTH))
+    user_data_length = primary.packet_data_field_length - SECONDARY_HEADER_LENGTH
+    user_data = _read_exact(fh, user_data_length)
+    return RawPacket(-1, offset, primary, secondary, user_data)
+
+
 def read_packet_at(path: str | Path, offset: int) -> RawPacket:
     """Decode a single packet starting at a known byte offset (as reported
     by `iter_packet_headers` or `index.dat`'s byteOffset field).
-    
+
     Input:  path to the .dat file, and the byte offset of a primary header.
             The offset MUST point at the start of a packet: any other value
             makes the parsers read garbage.
@@ -134,9 +144,4 @@ def read_packet_at(path: str | Path, offset: int) -> RawPacket:
     Raises: EOFError if the packet is cut off by the end of the file.
     """
     with open(path, "rb") as fh:
-        fh.seek(offset)
-        primary = PrimaryHeader.parse(_read_exact(fh, PRIMARY_HEADER_LENGTH))
-        secondary = SecondaryHeader.parse(_read_exact(fh, SECONDARY_HEADER_LENGTH))
-        user_data_length = primary.packet_data_field_length - SECONDARY_HEADER_LENGTH
-        user_data = _read_exact(fh, user_data_length)
-        return RawPacket(-1, offset, primary, secondary, user_data)
+        return read_packet_from(fh, offset)
