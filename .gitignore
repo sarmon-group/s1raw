@@ -186,3 +186,7 @@ data/
 *.SAFE/
 *.zip
 *.dat
+
+# Local backup of changes not yet committed
+IGNORED
+testenv

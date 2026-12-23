@@ -3,12 +3,13 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "Sentinel1Decoder"
-version = "0.0.1"
+name = "s1raw"
+version = "0.1.0"
 description = "Decode and focus Sentinel-1 Level 0 raw data"
 requires-python = ">=3.10"
 dependencies = [
     "numpy",
+    "pandas",
 ]
 
 [project.optional-dependencies]
