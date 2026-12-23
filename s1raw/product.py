@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from s1raw.decode.user_data import decode_user_data #, UserDataDecodeError
+from s1raw.decode.user_data import UserDataDecodeError, decode_user_data
 from s1raw.io.annot_file import read_annot_file
 from s1raw.io.index_file import read_index_file
 from s1raw.io.safe_product import SafeProduct
@@ -71,11 +71,11 @@ class S1RawProduct:
         rows: list[np.ndarray] = []
         kept_mask: list[bool] = []
         for offset in selected["offset"].to_numpy():
-            # try:
-            rows.append(self.decode_packet_at_offset(polarisation, int(offset)))
-            kept_mask.append(True)
-            # except UserDataDecodeError:
-            #     kept_mask.append(False)
+            try:
+                rows.append(self.decode_packet_at_offset(polarisation, int(offset)))
+                kept_mask.append(True)
+            except UserDataDecodeError:
+                kept_mask.append(False)
 
         selected = selected[kept_mask]
         max_len = max((row.shape[0] for row in rows), default=0)
