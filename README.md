@@ -31,21 +31,31 @@ Activate it.
 
 ### 2. Install the package
 
-Install the package in editable mode. This reads `pyproject.toml` and installs `numpy` and `pandas`.
+Install the package from PyPI. This also installs `numpy` and `pandas`.
 
 ```bash
-pip install -e .
+pip install s1raw
 ```
 
-To run the tests, install the `dev` extra too. It adds `pytest`.
+### Install from source
+
+Do this only if you want to change the code. Clone the repository, then install it in editable mode.
 
 ```bash
+git clone https://github.com/sarmon-group/s1raw.git
+cd s1raw
 pip install -e ".[dev]"
+```
+
+The `dev` extra adds `pytest`. Run the tests with this command.
+
+```bash
+python -m pytest tests
 ```
 
 ## Command-line usage
 
-Run the CLI from the repository root with `python -m s1raw`.
+After you install the package, run the CLI from any folder with `python -m s1raw`.
 
 ```bash
 python -m s1raw --help
